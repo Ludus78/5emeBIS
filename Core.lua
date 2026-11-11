@@ -117,6 +117,7 @@ end
 
 local function iconPath(id)
 	local it = ns.ITEMS[id]
+	if it and type(it[2]) == "number" then return it[2] end -- identifiant de fichier du client : marche pour tous les objets
 	if it and it[2] and it[2] ~= "" then return "Interface\\Icons\\" .. it[2] end
 	return (GetItemIcon and GetItemIcon(id)) or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
@@ -473,7 +474,7 @@ local function build()
 
 	rowLabel("Priorité", -130)
 	frame.orientBtn = {}
-	for i = 1, 2 do
+	for i = 1, 3 do
 		local b = flatButton(frame, "", 160, 22, function()
 			local e = currentSpec().orients[i]
 			if e then db.orient = e.key end
@@ -534,7 +535,15 @@ local function build()
 
 	local foot = label(frame, 9, 0.4, 0.4, 0.45)
 	foot:SetPoint("BOTTOMLEFT", 14, 8)
-	foot:SetText("Données wowforever.gg (client 1.60.1) · scores = pondérations de stats estimées par spé · le butin de donjon n'a pas de source détaillée")
+	foot:SetWidth(380)
+	if foot.SetWordWrap then foot:SetWordWrap(false) end
+	foot:SetText("Données wowforever.gg · scores estimés · pas de source pour le butin de donjon")
+	local test = label(frame, 11, 1, 0.6, 0.15, "RIGHT")
+	test:SetPoint("BOTTOMRIGHT", -14, 8)
+	test:SetText("PHASE DE TEST - essaie, et dis ce qui cloche")
+	local testBg = solid(frame, "BACKGROUND", 0.35, 0.16, 0.0, 0.6)
+	testBg:SetPoint("TOPLEFT", test, -6, 4)
+	testBg:SetPoint("BOTTOMRIGHT", test, 6, -4)
 
 	frame:SetScript("OnShow", function()
 		if frame.model then pcall(function() frame.model:SetUnit("player") end) end

@@ -8,7 +8,7 @@ Exemple : chaman niveau 15 en Restauration, puis niveau 40 en Amélioration.
 - `/bis` (ou `/5bis`) ouvre ou ferme la fenêtre. `/bis 40` l'ouvre directement au niveau 40. `/bis moi` revient à ta classe et ton niveau.
 - Choisis la classe, la spé, le niveau (champ + boutons), le **style** puis l'**orientation**, puis la source : Tout / Quêtes / Butin-autre.
 - Styles : deux mains, double main, une main + bouclier (guerrier, paladin, chaman, voleur), école Ombre/Feu (démoniste), Nature/Feu/Givre (chaman élémentaire), bâton ou arme + bouclier (chaman restauration).
-- Orientations : DPS (ou Soins, ou Tank) ou **Survie (HC)** : garde 55 % de l'offensif et privilégie endurance, armure, esquive, parade.
+- Orientations (3 par spé) : DPS (ou Soins, ou Tank), **Survie** (garde 55 % de l'offensif, pousse endurance/armure/esquive) et **HC** (Hardcore : survivre avant tout, l'offensif compte à peine). Une spé tank (guerrier/paladin Protection) propose aussi un « DPS » complet.
 - Deux colonnes : récompenses de quête (avec le nom et le niveau de la quête) et le reste (butin, artisanat, vendeur).
 - Survol : tooltip de l'objet. Maj+clic : lien dans le chat. « (équipé) » si tu le portes déjà.
 
