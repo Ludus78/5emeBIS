@@ -28,20 +28,29 @@ local function pick(group, source)
 	local list = v and v[group]
 	if not list then return nil end
 	local fac, level = playerFaction(), db.level
-	local best, seen, top = {}, {}, 0
-	for _, e in ipairs(list) do
-		if e[2] <= level and not (e[1] == "Q" and e[7] ~= "" and e[7] ~= fac and fac ~= "") and e[3] > top then top = e[3] end
+	local function usable(e)
+		return e[2] <= level and not (e[1] == "Q" and e[7] ~= "" and e[7] ~= fac and fac ~= "")
 	end
-	local floor = top * 0.4 -- on ignore ce qui est très en dessous du meilleur objet portable à ce niveau
-	for _, e in ipairs(list) do
-		if e[1] == source and e[2] <= level and e[3] >= floor
-			and not (e[1] == "Q" and e[7] ~= "" and e[7] ~= fac and fac ~= "") and not seen[e[4]] then
-			seen[e[4]] = true
-			best[#best + 1] = e
+	-- source "O" : butin dont on connaît l'origine ; à défaut (rien de connu à ce niveau) des objets d'origine inconnue ("U")
+	local function collect(kind, topKinds)
+		local best, seen, top = {}, {}, 0
+		for _, e in ipairs(list) do
+			if topKinds[e[1]] and usable(e) and e[3] > top then top = e[3] end
 		end
+		local floor = top * 0.4 -- on ignore ce qui est très en dessous du meilleur objet portable à ce niveau
+		for _, e in ipairs(list) do
+			if e[1] == kind and usable(e) and e[3] >= floor and not seen[e[4]] then
+				seen[e[4]] = true
+				best[#best + 1] = e
+			end
+		end
+		table.sort(best, function(a, b) return a[3] > b[3] end)
+		return best
 	end
-	table.sort(best, function(a, b) return a[3] > b[3] end)
-	return best
+	if source == "Q" then return collect("Q", { Q = true, O = true }) end
+	local known = collect("O", { Q = true, O = true })
+	if #known > 0 then return known end
+	return collect("U", { U = true })
 end
 
 local function equippedSet()
@@ -51,6 +60,42 @@ local function equippedSet()
 		if id then s[id] = true end
 	end
 	return s
+end
+
+----------------------------------------------------------------------
+-- Détection du joueur (classe, niveau, spé d'après les talents)
+----------------------------------------------------------------------
+local function detectSpecIndex()
+	if not (GetNumTalentTabs and GetTalentTabInfo) then return nil end
+	local best, bestPts = nil, 0
+	local ok = pcall(function()
+		for i = 1, GetNumTalentTabs() do
+			local a, b, c, d, e = GetTalentTabInfo(i)
+			local pts = (type(a) == "number" and type(b) == "string") and e or c -- selon la version du client
+			if type(pts) == "number" and pts > bestPts then best, bestPts = i, pts end
+		end
+	end)
+	if not ok then return nil end
+	return best
+end
+
+local function applyAuto()
+	local _, cls = UnitClass("player")
+	if not (cls and ns.CLASS_INFO[cls]) then return end
+	db.class = cls
+	db.level = math.min(60, math.max(1, UnitLevel("player") or db.level or 1))
+	local idx = detectSpecIndex()
+	local specs = ns.CLASS_INFO[cls].specs
+	if idx and specs[idx] then
+		db.spec = specs[idx].key
+		db.lastSpec = db.spec
+	else
+		-- pas de talents (bas niveau) : on garde la dernière spé connue, sinon la première
+		local keep = db.lastSpec
+		local found
+		for _, sp in ipairs(specs) do if sp.key == keep then found = true end end
+		db.spec = found and keep or specs[1].key
+	end
 end
 
 ----------------------------------------------------------------------
@@ -129,6 +174,25 @@ local function itemInfo(id)
 	return name or it[1] or ("[" .. id .. "]"), quality or it[3] or 1, link
 end
 
+-- Sources de butin d'un objet : { {boss, lieu, pourcentage}, ... } (la meilleure en premier)
+local function sourcesOf(id)
+	local it = ns.ITEMS[id]
+	local raw = it and it[5]
+	if not raw or raw == "" then return nil end
+	local out = {}
+	for part in raw:gmatch("[^;]+") do
+		local boss, place, pct = part:match("^([^|]*)|([^|]*)|(.*)$")
+		if boss then out[#out + 1] = { boss, place, tonumber(pct) } end
+	end
+	return #out > 0 and out or nil
+end
+
+local function pctText(p)
+	if not p or p <= 0 then return "" end
+	if p >= 10 then return string.format(" · %d %%", math.floor(p + 0.5)) end
+	return string.format(" · %.1f %%", p)
+end
+
 local function showTip(self)
 	local e = self.entry
 	if not e then return end
@@ -145,24 +209,34 @@ local function showTip(self)
 		local it = ns.ITEMS[id]
 		if it and it[4] then
 			local lvl, kind, stats = it[4]:match("^([^|]*)|([^|]*)|(.*)$")
-			if lvl then GameTooltip:AddLine(lvl, 1, 1, 1) end
+			if lvl and lvl ~= "" then GameTooltip:AddLine(lvl, 1, 1, 1) end
 			if kind and kind ~= "" then GameTooltip:AddLine(kind, 0.8, 0.8, 0.8) end
 			if stats and stats ~= "" then GameTooltip:AddLine(stats, 0.12, 1, 0, true) end
 		end
 	end
 	GameTooltip:AddLine(" ")
 	if e[1] == "Q" then
-		GameTooltip:AddLine("Récompense de quête : " .. e[5], GOLD[1], GOLD[2], GOLD[3], true)
-		GameTooltip:AddLine("Quête à partir du niveau " .. e[2], 0.7, 0.7, 0.7)
+		GameTooltip:AddLine("Où l'obtenir : récompense de quête", GOLD[1], GOLD[2], GOLD[3])
+		GameTooltip:AddLine(e[5] .. "  (à partir du niveau " .. e[2] .. ")", 1, 1, 1, true)
 	else
-		GameTooltip:AddLine("Butin, artisanat ou vendeur (source exacte inconnue)", 0.7, 0.7, 0.7, true)
+		local src = sourcesOf(id)
+		if src then
+			GameTooltip:AddLine("Où l'obtenir : butin", 0.6, 0.82, 1)
+			for k = 1, math.min(#src, 5) do
+				local s = src[k]
+				GameTooltip:AddLine(s[1] .. (s[2] ~= "" and ("  (" .. s[2] .. ")") or "") .. pctText(s[3]), 1, 1, 1, true)
+			end
+			if #src > 5 then GameTooltip:AddLine("… et " .. (#src - 5) .. " autre(s)", 0.6, 0.6, 0.6) end
+		else
+			GameTooltip:AddLine("Où l'obtenir : source inconnue (artisanat, vendeur ou butin non répertorié)", 0.7, 0.7, 0.7, true)
+		end
 	end
 	GameTooltip:AddLine("Score pour cette spé : " .. e[3], 0.5, 0.8, 1)
 	local alt = self.alt
 	if alt then
 		local aname = itemInfo(alt[4])
 		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine((alt[1] == "Q" and "Autre option (quête) : " or "Autre option (butin / autre) : ") .. aname .. "  (" .. alt[3] .. ")", 0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine((alt[1] == "Q" and "Autre option (quête) : " or "Autre option (butin) : ") .. aname .. "  (" .. alt[3] .. ")", 0.8, 0.8, 0.8, true)
 	end
 	GameTooltip:Show()
 end
@@ -174,9 +248,10 @@ local frame
 local W = 760
 local ICON, PITCH = 40, 50
 local TEXTW = 190
-local BODY_Y = -214
+local HEAD_H, PRIO_H, SET_H = 34, 36, 148
 local LX, RX = 196, 500                 -- x de l'icône : colonne gauche / droite (dans « body »)
 local MODEL_X, MODEL_W = 248, 240
+local BODY_H = 8 * PITCH + 80
 
 -- { clé de case, groupe de données, rang, libellé, texture de case vide, colonne (L/R/W = armes), ligne }
 local SLOTS = {
@@ -267,32 +342,62 @@ local function bestFor(group, rank)
 	return e, other and other[rank]
 end
 
+-- Ligne sous le nom : d'où vient l'objet
+local function whereText(e)
+	if e[1] == "Q" then
+		return "|cffffd100Quête|r " .. e[5]
+	end
+	local src = sourcesOf(e[4])
+	if src then
+		local s = src[1]
+		local more = #src > 1 and (" +" .. (#src - 1)) or ""
+		return "|cff9bd1ff" .. s[1] .. "|r" .. (s[2] ~= "" and (" · " .. s[2]) or "") .. pctText(s[3]) .. more
+	end
+	return "Source inconnue"
+end
+
+local function layout()
+	-- le contenu descend si le panneau des paramètres est ouvert
+	local top = HEAD_H + PRIO_H + (db.settingsOpen and (SET_H + 8) or 0)
+	frame.settings:SetShown(db.settingsOpen and true or false)
+	frame.body:ClearAllPoints()
+	frame.body:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -top)
+	frame:SetHeight(top + BODY_H + 26)
+end
+
 local function refresh()
 	if not frame or not frame:IsShown() then return end
 	local s = db
+	if s.auto then applyAuto() end
 	local info = ns.CLASS_INFO[s.class]
 	local sp = currentSpec()
 	s.spec = sp.key
 	if not has(sp.styles, s.style) then s.style = sp.styles[1].key end
 	if not has(sp.orients, s.orient) then s.orient = sp.orients[1].key end
+	layout()
 
+	-- paramètres
+	frame.autoBtn:SetActive(s.auto)
+	frame.autoBtn:SetLabel(s.auto and "Automatique : oui" or "Automatique : non")
 	for cls, btn in pairs(frame.classBtn) do btn:SetActive(cls == s.class) end
 	for i, btn in ipairs(frame.specBtn) do
 		local e = info.specs[i]
 		if e then btn:SetLabel(e.fr); btn:SetActive(e.key == s.spec); btn:Show() else btn:Hide() end
 	end
-	local multiStyle, multiOrient = #sp.styles > 1, #sp.orients > 1
+	local multiStyle = #sp.styles > 1
 	for i, btn in ipairs(frame.styleBtn) do
 		local e = sp.styles[i]
 		if e and multiStyle then btn:SetLabel(e.fr); btn:SetActive(e.key == s.style); btn:Show() else btn:Hide() end
 	end
 	frame.styleHint:SetShown(not multiStyle)
+	for key, btn in pairs(frame.srcBtn) do btn:SetActive(key == s.source) end
+	frame.levelBox:SetText(tostring(s.level))
+	-- priorité (toujours visible)
 	for i, btn in ipairs(frame.orientBtn) do
 		local e = sp.orients[i]
 		if e then btn:SetLabel(e.fr); btn:SetActive(e.key == s.orient); btn:Show() else btn:Hide() end
 	end
-	for key, btn in pairs(frame.srcBtn) do btn:SetActive(key == s.source) end
-	frame.levelBox:SetText(tostring(s.level))
+	frame.gearBtn:SetActive(s.settingsOpen)
 
 	local owned = equippedSet()
 	local anyWeapon = false
@@ -310,13 +415,8 @@ local function refresh()
 			cell.iconBorder:SetColorTexture(qc[1], qc[2], qc[3], 1)
 			cell.text:SetTextColor(qc[1], qc[2], qc[3])
 			cell.text:SetText(iname .. (owned[e[4]] and " |cff00ff00(équipé)|r" or ""))
-			if e[1] == "Q" then
-				cell.sub:SetText("|cffffd100" .. e[5] .. "|r · niv. " .. e[2])
-				cell.badge:SetText("|cffffd100Q|r")
-			else
-				cell.sub:SetText("niv. " .. e[2] .. " · score " .. e[3])
-				cell.badge:SetText("|cff9bd1ffB|r")
-			end
+			cell.sub:SetText(whereText(e))
+			cell.badge:SetText(e[1] == "Q" and "|cffffd100Q|r" or "|cff9bd1ffB|r")
 			cell.badge:SetShown(s.source == "ALL")
 			cell:Show()
 			if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(e[4]) end
@@ -348,17 +448,25 @@ local function refresh()
 
 	local c = CLASS_RGB[s.class]
 	frame.summary:SetTextColor(c[1], c[2], c[3])
-	local txt = info.fr .. "  ·  " .. sp.fr
-	for _, e in ipairs(sp.styles) do if e.key == s.style and multiStyle then txt = txt .. "  ·  " .. e.fr end end
-	for _, e in ipairs(sp.orients) do if e.key == s.orient and multiOrient then txt = txt .. "  ·  " .. e.fr end end
-	frame.summary:SetText(txt .. "  ·  niveau " .. s.level)
+	local txt = info.fr .. " · " .. sp.fr
+	for _, e in ipairs(sp.styles) do if e.key == s.style and multiStyle then txt = txt .. " · " .. e.fr end end
+	frame.summary:SetText(txt .. " · niveau " .. s.level)
 	local _, myClass = UnitClass("player")
 	frame.modelNote:SetText(s.class == myClass and "" or "Aperçu : ton personnage")
 end
 
+-- un réglage fait à la main coupe l'automatique
+local function manual(fn)
+	return function(...)
+		db.auto = false
+		fn(...)
+		refresh()
+	end
+end
+
 local function build()
 	frame = CreateFrame("Frame", "CyclopBiSFrame", UIParent)
-	frame:SetSize(W, 720)
+	frame:SetSize(W, 600)
 	frame:SetFrameStrata("HIGH")
 	frame:SetClampedToScreen(true)
 	frame:SetMovable(true)
@@ -376,7 +484,8 @@ local function build()
 	local scale = db.scale
 	if not scale then
 		local h = UIParent.GetHeight and UIParent:GetHeight() or 768
-		scale = math.min(1, math.max(0.6, (h - 40) / 720))
+		local full = HEAD_H + PRIO_H + SET_H + 8 + BODY_H + 26
+		scale = math.min(1, math.max(0.6, (h - 40) / full))
 	end
 	frame:SetScale(scale)
 	local pos = db.pos
@@ -385,7 +494,7 @@ local function build()
 
 	-- en-tête
 	local head = solid(frame, "BACKGROUND", 0.12, 0.1, 0.05, 1)
-	head:SetPoint("TOPLEFT"); head:SetPoint("TOPRIGHT"); head:SetHeight(34)
+	head:SetPoint("TOPLEFT"); head:SetPoint("TOPRIGHT"); head:SetHeight(HEAD_H)
 	local title = label(frame, 16, GOLD[1], GOLD[2], GOLD[3])
 	title:SetPoint("LEFT", head, "LEFT", 14, 0)
 	title:SetText("5EME BIS")
@@ -393,48 +502,86 @@ local function build()
 	frame.summary:SetPoint("LEFT", head, "LEFT", 110, 0)
 	local close = flatButton(frame, "X", 24, 22, function() frame:Hide() end)
 	close:SetPoint("TOPRIGHT", -8, -6)
+	frame.gearBtn = flatButton(frame, "Paramètres", 96, 22, function()
+		db.settingsOpen = not db.settingsOpen
+		refresh()
+	end)
+	frame.gearBtn:SetPoint("RIGHT", close, "LEFT", -8, 0)
 
+	-- priorité : toujours visible, c'est le réglage qu'on change le plus (DPS / Survie / HC)
+	local prioLabel = label(frame, 11, 0.55, 0.55, 0.6)
+	prioLabel:SetPoint("TOPLEFT", 14, -(HEAD_H + 10))
+	prioLabel:SetText("Priorité")
+	frame.orientBtn = {}
+	for i = 1, 3 do
+		local b = flatButton(frame, "", 120, 22, function()
+			local e = currentSpec().orients[i]
+			if e then db.orient = e.key end
+			refresh()
+		end)
+		b:SetPoint("TOPLEFT", 74 + (i - 1) * 124, -(HEAD_H + 6))
+		frame.orientBtn[i] = b
+	end
+	local hint = label(frame, 10, 0.45, 0.45, 0.5, "RIGHT")
+	hint:SetPoint("TOPRIGHT", -14, -(HEAD_H + 11))
+	hint:SetText("Passe la souris : où l'obtenir · Maj+clic : lien")
+
+	-- panneau des paramètres (fermé par défaut)
+	local st = CreateFrame("Frame", nil, frame)
+	st:SetPoint("TOPLEFT", 0, -(HEAD_H + PRIO_H))
+	st:SetSize(W, SET_H)
+	local stbg = solid(st, "BACKGROUND", 0.1, 0.1, 0.13, 1)
+	stbg:SetAllPoints()
+	frame.settings = st
 	local function rowLabel(text, y)
-		local s = label(frame, 11, 0.55, 0.55, 0.6)
+		local s = label(st, 11, 0.55, 0.55, 0.6)
 		s:SetPoint("TOPLEFT", 14, y - 5)
 		s:SetText(text)
 	end
 	local GUT = 84
 
-	rowLabel("Classe", -46)
+	rowLabel("Mode", -8)
+	frame.autoBtn = flatButton(st, "", 160, 22, function()
+		db.auto = not db.auto
+		refresh()
+	end)
+	frame.autoBtn:SetPoint("TOPLEFT", GUT, -8)
+	local autoHint = label(st, 10, 0.5, 0.5, 0.55)
+	autoHint:SetPoint("LEFT", frame.autoBtn, "RIGHT", 10, 0)
+	autoHint:SetText("Classe, niveau et spé (d'après tes talents) détectés tout seuls")
+
+	rowLabel("Classe", -36)
 	frame.classBtn = {}
 	local x = GUT
 	for _, cls in ipairs(CLASS_ORDER) do
-		local b = flatButton(frame, ns.CLASS_INFO[cls].fr, 72, 22, function()
+		local b = flatButton(st, ns.CLASS_INFO[cls].fr, 72, 22, manual(function()
 			db.class = cls
 			db.spec = ns.CLASS_INFO[cls].specs[1].key
 			db.style, db.orient = nil, nil
-			refresh()
-		end)
+		end))
 		b.tint = CLASS_RGB[cls]
 		b:Paint(false)
-		b:SetPoint("TOPLEFT", x, -46)
+		b:SetPoint("TOPLEFT", x, -36)
 		frame.classBtn[cls] = b
 		x = x + 75
 	end
 
-	rowLabel("Spé", -74)
+	rowLabel("Spé", -64)
 	frame.specBtn = {}
 	for i = 1, 3 do
-		local b = flatButton(frame, "", 160, 22, function()
+		local b = flatButton(st, "", 160, 22, manual(function()
 			local e = ns.CLASS_INFO[db.class].specs[i]
 			if e then db.spec = e.key; db.style, db.orient = nil, nil end
-			refresh()
-		end)
-		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -74)
+		end))
+		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -64)
 		frame.specBtn[i] = b
 	end
-	local lvl = label(frame, 11, 0.55, 0.55, 0.6)
-	lvl:SetPoint("TOPLEFT", 596, -79)
+	local lvl = label(st, 11, 0.55, 0.55, 0.6)
+	lvl:SetPoint("TOPLEFT", 596, -69)
 	lvl:SetText("Niveau")
-	local minus = flatButton(frame, "-", 22, 22, function() db.level = math.max(1, db.level - 1); refresh() end)
-	minus:SetPoint("TOPLEFT", 640, -74)
-	local box = CreateFrame("EditBox", nil, frame)
+	local minus = flatButton(st, "-", 22, 22, manual(function() db.level = math.max(1, db.level - 1) end))
+	minus:SetPoint("TOPLEFT", 640, -64)
+	local box = CreateFrame("EditBox", nil, st)
 	box:SetSize(32, 22)
 	box:SetPoint("LEFT", minus, "RIGHT", 3, 0)
 	box:SetFont(FONT, 13, "")
@@ -448,61 +595,44 @@ local function build()
 	border(box, 0.28, 0.28, 0.33, 1)
 	box:SetScript("OnEnterPressed", function(self)
 		local n = tonumber(self:GetText())
+		db.auto = false
 		if n then db.level = math.min(60, math.max(1, n)) end
 		self:ClearFocus()
 		refresh()
 	end)
 	box:SetScript("OnEscapePressed", function(self) self:ClearFocus(); refresh() end)
 	frame.levelBox = box
-	local plus = flatButton(frame, "+", 22, 22, function() db.level = math.min(60, db.level + 1); refresh() end)
+	local plus = flatButton(st, "+", 22, 22, manual(function() db.level = math.min(60, db.level + 1) end))
 	plus:SetPoint("LEFT", box, "RIGHT", 3, 0)
 
-	rowLabel("Style", -102)
+	rowLabel("Style", -92)
 	frame.styleBtn = {}
 	for i = 1, 3 do
-		local b = flatButton(frame, "", 160, 22, function()
+		local b = flatButton(st, "", 160, 22, function()
 			local e = currentSpec().styles[i]
 			if e then db.style = e.key end
 			refresh()
 		end)
-		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -102)
+		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -92)
 		frame.styleBtn[i] = b
 	end
-	frame.styleHint = label(frame, 11, 0.45, 0.45, 0.5)
-	frame.styleHint:SetPoint("TOPLEFT", GUT + 4, -107)
+	frame.styleHint = label(st, 11, 0.45, 0.45, 0.5)
+	frame.styleHint:SetPoint("TOPLEFT", GUT + 4, -97)
 	frame.styleHint:SetText("un seul style pour cette spé")
 
-	rowLabel("Priorité", -130)
-	frame.orientBtn = {}
-	for i = 1, 3 do
-		local b = flatButton(frame, "", 160, 22, function()
-			local e = currentSpec().orients[i]
-			if e then db.orient = e.key end
-			refresh()
-		end)
-		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -130)
-		frame.orientBtn[i] = b
-	end
-
-	rowLabel("Source", -158)
+	rowLabel("Source", -120)
 	frame.srcBtn = {}
-	local srcs = { { "ALL", "Tout  (Q quête · B butin)" }, { "Q", "Quêtes" }, { "O", "Butin / autre" } }
+	local srcs = { { "ALL", "Tout  (Q quête · B butin)" }, { "Q", "Quêtes" }, { "O", "Butin" } }
 	for i, sdef in ipairs(srcs) do
-		local b = flatButton(frame, sdef[2], 160, 22, function() db.source = sdef[1]; refresh() end)
-		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -158)
+		local b = flatButton(st, sdef[2], 160, 22, function() db.source = sdef[1]; refresh() end)
+		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -120)
 		frame.srcBtn[sdef[1]] = b
 	end
-	local hint = label(frame, 10, 0.45, 0.45, 0.5, "RIGHT")
-	hint:SetPoint("TOPRIGHT", -14, -163)
-	hint:SetText("Maj+clic : lien dans le chat")
-
-	local sep = solid(frame, "BORDER", 0.3, 0.24, 0.08, 1)
-	sep:SetPoint("TOPLEFT", 10, -192); sep:SetPoint("TOPRIGHT", -10, -192); sep:SetHeight(1)
 
 	-- zone du personnage
 	frame.body = CreateFrame("Frame", nil, frame)
-	frame.body:SetPoint("TOPLEFT", 12, BODY_Y)
-	frame.body:SetSize(W - 24, 8 * PITCH + 80)
+	frame.body:SetPoint("TOPLEFT", 12, -(HEAD_H + PRIO_H))
+	frame.body:SetSize(W - 24, BODY_H)
 	local stage = solid(frame.body, "BACKGROUND", 0.1, 0.1, 0.13, 1)
 	stage:SetPoint("TOPLEFT", MODEL_X, 0)
 	stage:SetSize(MODEL_W, 8 * PITCH - 10)
@@ -533,14 +663,9 @@ local function build()
 		frame.slots[def[1]] = cell
 	end
 
-	local foot = label(frame, 9, 0.4, 0.4, 0.45)
-	foot:SetPoint("BOTTOMLEFT", 14, 8)
-	foot:SetWidth(380)
-	if foot.SetWordWrap then foot:SetWordWrap(false) end
-	foot:SetText("Données wowforever.gg · scores estimés · pas de source pour le butin de donjon")
 	local test = label(frame, 11, 1, 0.6, 0.15, "RIGHT")
 	test:SetPoint("BOTTOMRIGHT", -14, 8)
-	test:SetText("PHASE DE TEST - essaie, et dis ce qui cloche")
+	test:SetText("PHASE DE TEST")
 	local testBg = solid(frame, "BACKGROUND", 0.35, 0.16, 0.0, 0.6)
 	testBg:SetPoint("TOPLEFT", test, -6, 4)
 	testBg:SetPoint("BOTTOMRIGHT", test, 6, -4)
@@ -564,13 +689,21 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("PLAYER_LEVEL_UP")
+ev:RegisterEvent("CHARACTER_POINTS_CHANGED")
 ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 local pending
+local function later(fn)
+	if pending then return end
+	pending = true
+	C_Timer.After(0.4, function() pending = false; fn() end)
+end
 ev:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		CyclopBiSDB = CyclopBiSDB or {}
 		db = CyclopBiSDB
 	elseif event == "PLAYER_LOGIN" then
+		if db.auto == nil then db.auto = true end
 		local _, cls = UnitClass("player")
 		if db.class == nil or not ns.CLASS_INFO[db.class] then db.class = ns.CLASS_INFO[cls] and cls or "WARRIOR" end
 		if not db.spec then db.spec = ns.CLASS_INFO[db.class].specs[1].key end
@@ -578,11 +711,9 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 		db.source = db.source or "ALL"
 		db.style = db.style or ns.CLASS_INFO[db.class].specs[1].styles[1].key
 		db.orient = db.orient or "MAIN"
-	elseif event == "GET_ITEM_INFO_RECEIVED" then
-		if frame and frame:IsShown() and not pending then
-			pending = true
-			C_Timer.After(0.4, function() pending = false; refresh() end)
-		end
+		if db.auto then applyAuto() end
+	elseif event == "PLAYER_LEVEL_UP" or event == "CHARACTER_POINTS_CHANGED" or event == "GET_ITEM_INFO_RECEIVED" then
+		if frame and frame:IsShown() then later(refresh) end
 	end
 end)
 
@@ -594,6 +725,7 @@ SlashCmdList["CYCLOPBIS"] = function(msg)
 	local n = tonumber(msg:match("^(%d+)$"))
 	local sc = tonumber(msg:match("^scale%s+([%d.]+)$"))
 	if n then
+		db.auto = false
 		db.level = math.min(60, math.max(1, n))
 		open()
 	elseif sc then
@@ -602,12 +734,9 @@ SlashCmdList["CYCLOPBIS"] = function(msg)
 	elseif msg == "reset" then
 		db.pos = nil
 		if frame then frame:ClearAllPoints(); frame:SetPoint("CENTER") end
-	elseif msg == "moi" then
-		local _, cls = UnitClass("player")
-		db.class = ns.CLASS_INFO[cls] and cls or db.class
-		db.spec = ns.CLASS_INFO[db.class].specs[1].key
+	elseif msg == "moi" or msg == "auto" then
+		db.auto = true
 		db.style, db.orient = nil, nil
-		db.level = UnitLevel("player") or db.level
 		open()
 	else
 		if not frame then build() end
