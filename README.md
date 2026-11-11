@@ -1,0 +1,27 @@
+# 5EME BIS
+
+Les meilleurs équipements selon ton **niveau** et la **spé** que tu veux jouer, pour les 9 classes.
+Exemple : chaman niveau 15 en Restauration, puis niveau 40 en Amélioration.
+
+## Utilisation
+
+- `/bis` (ou `/5bis`) ouvre ou ferme la fenêtre. `/bis 40` l'ouvre directement au niveau 40. `/bis moi` revient à ta classe et ton niveau.
+- Choisis la classe, la spé, le niveau (champ + boutons), le **style** puis l'**orientation**, puis la source : Tout / Quêtes / Butin-autre.
+- Styles : deux mains, double main, une main + bouclier (guerrier, paladin, chaman, voleur), école Ombre/Feu (démoniste), Nature/Feu/Givre (chaman élémentaire), bâton ou arme + bouclier (chaman restauration).
+- Orientations : DPS (ou Soins, ou Tank) ou **Survie (HC)** : garde 55 % de l'offensif et privilégie endurance, armure, esquive, parade.
+- Deux colonnes : récompenses de quête (avec le nom et le niveau de la quête) et le reste (butin, artisanat, vendeur).
+- Survol : tooltip de l'objet. Maj+clic : lien dans le chat. « (équipé) » si tu le portes déjà.
+
+## Ce que les données disent (et ne disent pas)
+
+- Source : wowforever.gg, client 1.60.1 (11 571 objets, 528 quêtes avec récompenses d'objets).
+- Le niveau requis tient compte du type d'armure (mailles/plaques à 40) et de la quête qui donne l'objet.
+- **Le butin de donjon n'a pas de source détaillée sur le site** : tout ce qui n'est pas récompense de quête est dans « Butin / autre ».
+- Les scores sont des pondérations de stats que j'ai estimées par spé (le site ne fournit que des poids d'exemple). Ils classent, ils ne remplacent pas ton jugement.
+- Armes sans type lisible dans les données : ignorées. Reliques et effets de bijoux : non scorés (les bijoux ressortent peu).
+- Quêtes de l'autre faction masquées quand la réputation les identifie ; sinon elles peuvent apparaître.
+- Testé hors du jeu avec un interpréteur Lua et une API simulée (74 variantes, aucune erreur) ; pas encore lancé dans WoW.
+
+## Régénérer les données
+
+Les données brutes sont dans `data/wowforever/` (base SQLite partagée, voir son README). `data/cyclopbis/build_bis.py` la lit, calcule les scores et écrit `Data.lua`.

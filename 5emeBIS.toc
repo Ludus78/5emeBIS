@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: 5EME BIS
+## Notes: Best items by level and spec, for any class: pick a spec (e.g. Shaman Restoration level 15, or Enhancement level 40) and see the best quest rewards and other gear you can wear right now. /bis
+## Notes-frFR: Les meilleurs items selon le niveau et la spé, pour toutes les classes : choisis une spé (ex. Chaman Restauration niveau 15, ou Amélioration niveau 40) et vois les meilleures récompenses de quête et autres équipements portables tout de suite. /bis
+## Author: Cyclop
+## Version: 1.0
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## SavedVariables: CyclopBiSDB
+
+Data.lua
+Core.lua
