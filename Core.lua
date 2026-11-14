@@ -677,8 +677,11 @@ local function build()
 	frame:Hide()
 end
 
-local function open()
+local function open(keepManual)
 	if not frame then build() end
+	-- à chaque ouverture, on se recale sur le personnage (classe, niveau, spé), sauf demande explicite (/bis 40)
+	if not keepManual then db.auto = true end
+	if db.auto then applyAuto() end
 	frame:Show()
 	refresh()
 end
@@ -727,7 +730,7 @@ SlashCmdList["CYCLOPBIS"] = function(msg)
 	if n then
 		db.auto = false
 		db.level = math.min(60, math.max(1, n))
-		open()
+		open(true)
 	elseif sc then
 		db.scale = math.min(1.5, math.max(0.5, sc))
 		if frame then frame:SetScale(db.scale) end
