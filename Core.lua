@@ -306,7 +306,8 @@ local function makeSlot(parent, def)
 			local name = itemInfo(id)
 			link = "|cffffffff|Hitem:" .. id .. "::::::::::::|h[" .. name .. "]|h|r"
 		end
-		ChatEdit_InsertLink(link)
+		local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
+		if insert then insert(link) end
 	end)
 	return b
 end
