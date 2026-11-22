@@ -1,21 +1,21 @@
-Les meilleurs équipements de WoW Forever selon ton **niveau** et la **spé** que tu veux jouer, pour les 9 classes.
-Exemple : chaman niveau 15 en Restauration, puis niveau 40 en Amélioration.
+The best gear in WoW Forever for your **level** and the **spec** you want to play, for all 9 classes.
+Example: a level 15 Restoration shaman, then a level 40 Enhancement shaman. The addon's window is in French only.
 
-## Utilisation
+## How to use it
 
-- `/bis` (ou `/5bis`) ouvre ou ferme la fenêtre. `/bis 40` l'ouvre directement au niveau 40. `/bis moi` revient à ta classe et ton niveau.
-- Au premier lancement, **classe, niveau et spé (d'après tes talents) sont détectés tout seuls**. Le bouton « Paramètres » permet de tout changer à la main (Automatique : non) ; `/bis auto` revient à la détection. La priorité (DPS / Survie / HC) reste toujours visible.
-- Dans les paramètres : choisis la classe, la spé, le niveau (champ + boutons), le **style** puis l'**orientation**, puis la source : Tout / Quêtes / Butin-autre.
-- Styles : deux mains, double main, une main + bouclier (guerrier, paladin, chaman, voleur), école Ombre/Feu (démoniste), Nature/Feu/Givre (chaman élémentaire), bâton ou arme + bouclier (chaman restauration).
-- Orientations (3 par spé) : DPS (ou Soins, ou Tank), **Survie** (garde 55 % de l'offensif, pousse endurance/armure/esquive) et **HC** (Hardcore : survivre avant tout, l'offensif compte à peine). Une spé tank (guerrier/paladin Protection) propose aussi un « DPS » complet.
-- Deux colonnes : récompenses de quête (avec le nom et le niveau de la quête) et le reste (butin, artisanat, vendeur).
-- Survol : tooltip de l'objet. Maj+clic : lien dans le chat. « (équipé) » si tu le portes déjà.
+- `/bis` (or `/5bis`) opens or closes the window. `/bis 40` opens it straight at level 40. `/bis moi` goes back to your class and level.
+- On first launch, **class, level and spec (from your talents) are detected automatically**. The `Paramètres` button lets you change everything by hand (`Automatique : non`); `/bis auto` goes back to detection. The priority (`DPS` / `Survie` (Survival) / `HC`) always stays visible.
+- In the settings: pick the class, the spec, the level (field + buttons), the **style**, then the **focus**, then the source: `Tout` / `Quêtes` / `Butin`.
+- Styles: two-handed, dual wield, one-hand + shield (warrior, paladin, shaman, rogue), Shadow/Fire school (warlock), Nature/Fire/Frost (elemental shaman), staff or weapon + shield (Restoration shaman).
+- Focuses (3 per spec): `DPS` (or `Soins`, or `Tank`), `Survie` (Survival: keeps 55% of the offense, pushes stamina/armor/dodge) and `HC` (Hardcore: survive above all, offense barely counts). A tank spec (Protection warrior/paladin) also offers a full "DPS" option.
+- Two columns: quest rewards (with the quest's name and level) and everything else (loot, crafting, vendor).
+- Hover: the item's tooltip. Shift+click: link in chat. `(équipé)` if you're already wearing it.
 
-## Ce que les données disent (et ne disent pas)
+## What the data says (and doesn't)
 
-- Source : wowforever.gg, client 1.60.1 (11 571 objets, 528 quêtes avec récompenses d'objets).
-- Le niveau requis tient compte du type d'armure (mailles/plaques à 40) et de la quête qui donne l'objet.
-- **D'où vient l'objet** : récompense de quête (nom de la quête), butin d'un boss ou d'un monstre (nom, lieu, pourcentage) ou vendeur, d'après les fiches PNJ du site. Quand aucune origine n'est connue à ce niveau, l'addon propose quand même des objets, marqués « Source inconnue ».
-- Les scores sont des pondérations de stats estimées pour chaque spé (le site ne fournit que des poids d'exemple). Ils classent, ils ne remplacent pas ton jugement.
-- Armes sans type lisible dans les données : ignorées. Reliques et effets de bijoux : non scorés (les bijoux ressortent peu).
-- Quêtes de l'autre faction masquées quand la réputation les identifie ; sinon elles peuvent apparaître.
+- Source: wowforever.gg, client 1.60.1 (11,571 items, 528 quests with item rewards).
+- The required level takes into account the armor type (mail/plate at 40) and the quest that gives the item.
+- **Where the item comes from**: quest reward (quest name), loot from a boss or monster (name, location, percentage) or vendor, based on the site's NPC pages. When no source is known at that level, the addon still suggests items, marked `Source inconnue`.
+- Scores are estimated stat weights for each spec (the site only gives sample weights). They rank items, they don't replace your judgment.
+- Weapons with no readable type in the data: ignored. Relics and trinket effects: not scored (trinkets rarely show up).
+- Quests from the other faction are hidden when reputation identifies them; otherwise they may show up.

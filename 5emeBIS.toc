@@ -2,8 +2,17 @@
 ## Title: 5EME BIS
 ## Notes: Best items by level and spec, for any class: pick a spec (e.g. Shaman Restoration level 15, or Enhancement level 40) and see the best quest rewards and other gear you can wear right now. /bis
 ## Notes-frFR: Les meilleurs items selon le niveau et la spé, pour toutes les classes : choisis une spé (ex. Chaman Restauration niveau 15, ou Amélioration niveau 40) et vois les meilleures récompenses de quête et autres équipements portables tout de suite. /bis
+## Notes-deDE: Die besten Gegenstände nach Stufe und Spezialisierung, für jede Klasse: Wähle eine Spezialisierung (z. B. Schamane Wiederherstellung auf Stufe 15 oder Verstärkung auf Stufe 40) und sieh dir die besten Questbelohnungen und andere Ausrüstung an, die du jetzt schon tragen kannst. /bis
+## Notes-esES: Los mejores objetos por nivel y especialización, para cualquier clase: elige una especialización (p. ej., Chamán Recuperación nivel 15, o Mejora nivel 40) y mira las mejores recompensas de misión y el resto del equipo que puedes llevar ahora mismo. /bis
+## Notes-esMX: Los mejores objetos por nivel y especialización, para cualquier clase: elige una especialización (p. ej. Chamán Restauración nivel 15, o Mejora nivel 40) y mira las mejores recompensas de misiones y el resto del equipo que puedes usar ahora mismo. /bis
+## Notes-ptBR: Melhores itens por nível e especialização, para qualquer classe: escolha uma especialização (ex.: Xamã Restauração nível 15, ou Aperfeiçoamento nível 40) e veja as melhores recompensas de missão e outros equipamentos que você já pode usar. /bis
+## Notes-itIT: Gli oggetti migliori per livello e specializzazione, per ogni classe: scegli una specializzazione (ad esempio Shaman Restoration al livello 15, o Enhancement al livello 40) e scopri le migliori ricompense delle quest e l'altro equipaggiamento che puoi indossare subito. /bis
+## Notes-ruRU: Лучшие предметы по уровню и специализации для любого класса: выбери специализацию (например, шаман «Исцеление» 15-го уровня или «Совершенствование» 40-го уровня) и смотри лучшие награды за задания и другую экипировку, которую можешь надеть прямо сейчас. /bis
+## Notes-koKR: 모든 직업을 위한 레벨과 특성별 최고 아이템: 특성을 골라 봐 (예: 15레벨 복원 주술사, 또는 40레벨 고양). 지금 바로 착용할 수 있는 최고의 퀘스트 보상과 다른 장비를 확인해. /bis
+## Notes-zhCN: 按等级和专精推荐最佳装备，适用于任何职业：选一个专精（比如15级恢复萨满，或40级增强萨满），就能看到你现在就能穿的最佳任务奖励和其他装备。/bis
+## Notes-zhTW: 依等級與專精找出最佳裝備，任何職業都適用：選一個專精（例如 15 級恢復薩滿，或 40 級增強），就能看到你現在能穿的最佳任務獎勵和其他裝備。/bis
 ## Author: Cyclop
-## Version: 1.0.1
+## Version: 1.0.2
 ## IconTexture: Interface\Icons\INV_Misc_Book_09
 ## SavedVariables: CyclopBiSDB
 
