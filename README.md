@@ -1,6 +1,4 @@
-# 5EME BIS
-
-Les meilleurs équipements selon ton **niveau** et la **spé** que tu veux jouer, pour les 9 classes.
+Les meilleurs équipements de WoW Forever selon ton **niveau** et la **spé** que tu veux jouer, pour les 9 classes.
 Exemple : chaman niveau 15 en Restauration, puis niveau 40 en Amélioration.
 
 ## Utilisation
@@ -18,11 +16,6 @@ Exemple : chaman niveau 15 en Restauration, puis niveau 40 en Amélioration.
 - Source : wowforever.gg, client 1.60.1 (11 571 objets, 528 quêtes avec récompenses d'objets).
 - Le niveau requis tient compte du type d'armure (mailles/plaques à 40) et de la quête qui donne l'objet.
 - **D'où vient l'objet** : récompense de quête (nom de la quête), butin d'un boss ou d'un monstre (nom, lieu, pourcentage) ou vendeur, d'après les fiches PNJ du site. Quand aucune origine n'est connue à ce niveau, l'addon propose quand même des objets, marqués « Source inconnue ».
-- Les scores sont des pondérations de stats que j'ai estimées par spé (le site ne fournit que des poids d'exemple). Ils classent, ils ne remplacent pas ton jugement.
+- Les scores sont des pondérations de stats estimées pour chaque spé (le site ne fournit que des poids d'exemple). Ils classent, ils ne remplacent pas ton jugement.
 - Armes sans type lisible dans les données : ignorées. Reliques et effets de bijoux : non scorés (les bijoux ressortent peu).
 - Quêtes de l'autre faction masquées quand la réputation les identifie ; sinon elles peuvent apparaître.
-- Testé hors du jeu avec un interpréteur Lua et une API simulée (74 variantes, aucune erreur) ; pas encore lancé dans WoW.
-
-## Régénérer les données
-
-Les données brutes sont dans `data/wowforever/` (base SQLite partagée, voir son README). `data/cyclopbis/build_bis.py` la lit, calcule les scores et écrit `Data.lua`.
