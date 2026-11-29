@@ -66,13 +66,34 @@ end
 -- Détection du joueur (classe, niveau, spé d'après les talents)
 ----------------------------------------------------------------------
 local function detectSpecIndex()
-	if not (GetNumTalentTabs and GetTalentTabInfo) then return nil end
 	local best, bestPts = nil, 0
 	local ok = pcall(function()
-		for i = 1, GetNumTalentTabs() do
-			local a, b, c, d, e = GetTalentTabInfo(i)
-			local pts = (type(a) == "number" and type(b) == "string") and e or c -- selon la version du client
-			if type(pts) == "number" and pts > bestPts then best, bestPts = i, pts end
+		local S = C_SpecializationInfo
+		if S then
+			if S.GetSpecializationInfo then
+				for i = 1, 3 do
+					local _, _, _, _, _, _, pts = S.GetSpecializationInfo(i)
+					if type(pts) == "number" and pts > bestPts then best, bestPts = i, pts end
+				end
+			end
+			if not best and S.GetSpecialization then
+				local _, _, classID = UnitClass("player")
+				local enabled = (not S.IsSpecSelectionEnabled) or (classID and S.IsSpecSelectionEnabled(classID))
+				if enabled then
+					local active = S.GetSpecialization()
+					if type(active) == "number" and active >= 1 and active <= 3 then
+						best = active
+					end
+				end
+			end
+			if best then return end
+		end
+		if GetNumTalentTabs and GetTalentTabInfo then
+			for i = 1, GetNumTalentTabs() do
+				local a, b, c, d, e = GetTalentTabInfo(i)
+				local pts = (type(a) == "number" and type(b) == "string") and e or c -- selon la version du client
+				if type(pts) == "number" and pts > bestPts then best, bestPts = i, pts end
+			end
 		end
 	end)
 	if not ok then return nil end
@@ -160,17 +181,22 @@ local function flatButton(parent, text, w, h, onClick)
 	return b
 end
 
+local function getItemInfo(id)
+	if C_Item and C_Item.GetItemInfo then return C_Item.GetItemInfo(id) end
+	if GetItemInfo then return GetItemInfo(id) end
+end
+
 local function iconPath(id)
 	local it = ns.ITEMS[id]
 	if it and type(it[2]) == "number" then return it[2] end -- identifiant de fichier du client : marche pour tous les objets
 	if it and it[2] and it[2] ~= "" then return "Interface\\Icons\\" .. it[2] end
-	return (GetItemIcon and GetItemIcon(id)) or "Interface\\Icons\\INV_Misc_QuestionMark"
+	local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id))
+	return icon or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
 local function itemInfo(id)
 	local it = ns.ITEMS[id] or {}
-	local name, link, quality
-	if GetItemInfo then name, link, quality = GetItemInfo(id) end
+	local name, link, quality = getItemInfo(id)
 	return name or it[1] or ("[" .. id .. "]"), quality or it[3] or 1, link
 end
 
@@ -198,7 +224,7 @@ local function showTip(self)
 	if not e then return end
 	local id = e[4]
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	local cached = GetItemInfo and GetItemInfo(id)
+	local cached = getItemInfo(id)
 	if cached then
 		GameTooltip:SetHyperlink("item:" .. id)
 	else
@@ -572,7 +598,12 @@ local function build()
 	for i = 1, 3 do
 		local b = flatButton(st, "", 160, 22, manual(function()
 			local e = ns.CLASS_INFO[db.class].specs[i]
-			if e then db.spec = e.key; db.style, db.orient = nil, nil end
+			if e then
+				db.spec = e.key
+				local _, cls = UnitClass("player")
+				if db.class == cls then db.lastSpec = e.key end
+				db.style, db.orient = nil, nil
+			end
 		end))
 		b:SetPoint("TOPLEFT", GUT + (i - 1) * 164, -64)
 		frame.specBtn[i] = b
@@ -694,7 +725,10 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_LEVEL_UP")
-ev:RegisterEvent("CHARACTER_POINTS_CHANGED")
+pcall(ev.RegisterEvent, ev, "CHARACTER_POINTS_CHANGED")
+pcall(ev.RegisterEvent, ev, "PLAYER_TALENT_UPDATE")
+pcall(ev.RegisterEvent, ev, "ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+pcall(ev.RegisterEvent, ev, "TRAIT_CONFIG_UPDATED")
 ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 local pending
 local function later(fn)
@@ -716,7 +750,12 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 		db.style = db.style or ns.CLASS_INFO[db.class].specs[1].styles[1].key
 		db.orient = db.orient or "MAIN"
 		if db.auto then applyAuto() end
-	elseif event == "PLAYER_LEVEL_UP" or event == "CHARACTER_POINTS_CHANGED" or event == "GET_ITEM_INFO_RECEIVED" then
+	elseif event == "GET_ITEM_INFO_RECEIVED" then
+		if frame and frame:IsShown() then later(refresh) end
+	elseif event == "PLAYER_LEVEL_UP" or event == "CHARACTER_POINTS_CHANGED"
+		or event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED"
+		or event == "TRAIT_CONFIG_UPDATED" then
+		if db and db.auto then applyAuto() end
 		if frame and frame:IsShown() then later(refresh) end
 	end
 end)
