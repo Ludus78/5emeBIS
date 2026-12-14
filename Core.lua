@@ -44,7 +44,24 @@ local T = ({
 		altRow = "Autre option", questWord = "quête", notQuest = "hors quête", equippedRow = "Équipé", yes = "Oui", no = "Non",
 		nothing = "Rien de mieux pour l'instant", autoMode = "Automatique", manualMode = "Manuel",
 		atBestRow = "Pièces au top", toGet = "À récupérer", modeRow = "Mode",
-		hintLink = "Maj + clic : lien", hintHover = "Survole une case pour sa fiche",
+		hintLink = "Maj + clic : lien", hintHover = "Survole une case pour sa fiche", hintHelp = "/bis aide : commandes",
+		-- bulles des mots du jeu (une phrase chacune)
+		tipSpec = "Ta spécialisation de talents : elle décide quelles caractéristiques comptent le plus.",
+		tipStyle = "Comment tu tiens tes armes (deux mains, bouclier, bâton…) : cela change les armes proposées.",
+		tipPriority = "Ce que le classement favorise : le rôle de ta spé, la survie, ou le mode Hardcore (HC).",
+		tipSurv = "Survie : garde un peu plus de la moitié de l'attaque et ajoute endurance, armure et esquive.",
+		tipHC = "HC, pour Hardcore (une seule vie) : survivre passe avant tout, l'attaque compte à peine.",
+		tipTest = "L'addon est encore en test : ses choix peuvent changer d'une version à l'autre.",
+		helpTitle = "5emeBIS, les commandes :",
+		help = {
+			"/bis : ouvre ou ferme la fenêtre",
+			"/bis moi : revient sur ton personnage (classe, niveau, spé)",
+			"/bis auto : relance la détection automatique et ouvre la fenêtre",
+			"/bis 40 : ouvre la fenêtre au niveau 40 (de 1 à 60)",
+			"/bis scale 0.8 : change la taille de la fenêtre (de 0.5 à 1.5)",
+			"/bis reset : remet la fenêtre au centre de l'écran",
+			"/bis aide : affiche cette liste",
+		},
 	},
 	en = {
 		settings = "Settings", priority = "Priority",
@@ -73,7 +90,23 @@ local T = ({
 		altRow = "Other option", questWord = "quest", notQuest = "not a quest", equippedRow = "Equipped", yes = "Yes", no = "No",
 		nothing = "Nothing better yet", autoMode = "Automatic", manualMode = "Manual",
 		atBestRow = "Pieces at their best", toGet = "Still to get", modeRow = "Mode",
-		hintLink = "Shift-click: link", hintHover = "Hover a slot for its sheet",
+		hintLink = "Shift-click: link", hintHover = "Hover a slot for its sheet", hintHelp = "/bis help: commands",
+		tipSpec = "Your talent specialization: it decides which stats count most.",
+		tipStyle = "How you hold your weapons (two-hand, shield, staff…): it changes the weapons suggested.",
+		tipPriority = "What the ranking favors: your spec's role, survival, or Hardcore mode (HC).",
+		tipSurv = "Survival: keeps a little over half the offense and adds stamina, armor and dodge.",
+		tipHC = "HC stands for Hardcore (one life): staying alive comes first, offense barely counts.",
+		tipTest = "The addon is still in testing: its picks may change from one version to the next.",
+		helpTitle = "5emeBIS commands:",
+		help = {
+			"/bis: opens or closes the window",
+			"/bis moi: back to your character (class, level, spec)",
+			"/bis auto: turns automatic detection back on and opens the window",
+			"/bis 40: opens the window at level 40 (1 to 60)",
+			"/bis scale 0.8: changes the window's size (0.5 to 1.5)",
+			"/bis reset: puts the window back in the middle of the screen",
+			"/bis help: shows this list",
+		},
 	},
 })[LANG]
 ns.LANG, ns.T = LANG, T
@@ -262,6 +295,15 @@ local function section(parent, text)
 	return s
 end
 
+-- bulle d'aide d'un contrôle : w.tip (une phrase), montrée au survol
+local function showHint(self)
+	if not self.tip then return end
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:AddLine(self.tip, 1, 1, 1, true)
+	GameTooltip:Show()
+end
+local function hideHint(self) if self.tip then GameTooltip:Hide() end end
+
 -- onglet en capitales ; un losange doré marque l'onglet actif
 local function textTab(parent, onClick)
 	local b = CreateFrame("Button", nil, parent)
@@ -276,8 +318,8 @@ local function textTab(parent, onClick)
 		self.mark:SetShown(self.active)
 		self.text:SetTextColor(rgb(self.active and C.ink or C.meta))
 	end
-	b:SetScript("OnEnter", function(self) self.text:SetTextColor(rgb(C.ink)) end)
-	b:SetScript("OnLeave", function(self) self:SetActive(self.active) end)
+	b:SetScript("OnEnter", function(self) self.text:SetTextColor(rgb(C.ink)); showHint(self) end)
+	b:SetScript("OnLeave", function(self) self:SetActive(self.active); hideHint(self) end)
 	b:SetScript("OnClick", onClick)
 	b:SetActive(false)
 	return b
@@ -301,14 +343,15 @@ local function chip(parent, text, w, onClick)
 	end
 	function b:SetActive(v) self.active = v and true or false; self:Paint(false) end
 	function b:SetLabel(s) self.text:SetText(s) end
-	b:SetScript("OnEnter", function(self) self:Paint(true) end)
-	b:SetScript("OnLeave", function(self) self:Paint(false) end)
+	b:SetScript("OnEnter", function(self) self:Paint(true); showHint(self) end)
+	b:SetScript("OnLeave", function(self) self:Paint(false); hideHint(self) end)
 	b:SetScript("OnClick", onClick)
 	b:Paint(false)
 	return b
 end
 
 -- liste déroulante « Priorité DPS ▾ » ; menu.source() rend (choix {key, en, fr}, clé actuelle) ; onPick(i)
+-- b.tip : bulle de la liste ; menu.tips : bulle de chaque choix, par clé (facultatif)
 local function dropdown(parent, caption, onPick)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(120, 20)
@@ -325,8 +368,8 @@ local function dropdown(parent, caption, onPick)
 		self.val:SetText(s)
 		self:SetWidth((self.cap:GetStringWidth() or 50) + (self.val:GetStringWidth() or 50) + 24)
 	end
-	b:SetScript("OnEnter", function(self) self.arrow:SetVertexColor(rgb(C.gold)) end)
-	b:SetScript("OnLeave", function(self) self.arrow:SetVertexColor(rgb(C.faded)) end)
+	b:SetScript("OnEnter", function(self) self.arrow:SetVertexColor(rgb(C.gold)); showHint(self) end)
+	b:SetScript("OnLeave", function(self) self.arrow:SetVertexColor(rgb(C.faded)); hideHint(self) end)
 
 	local menu = CreateFrame("Frame", nil, parent)
 	menu:SetFrameLevel(parent:GetFrameLevel() + 30)
@@ -345,8 +388,8 @@ local function dropdown(parent, caption, onPick)
 		it.hl:SetAllPoints(); it.hl:Hide()
 		it.text = label(it, FONT_TEXT, 14, C.text)
 		it.text:SetPoint("LEFT", 8, 1)
-		it:SetScript("OnEnter", function(self) self.hl:Show() end)
-		it:SetScript("OnLeave", function(self) self.hl:Hide() end)
+		it:SetScript("OnEnter", function(self) self.hl:Show(); showHint(self) end)
+		it:SetScript("OnLeave", function(self) self.hl:Hide(); hideHint(self) end)
 		it:SetScript("OnClick", function() menu:Hide(); onPick(i) end)
 		menu.items[i] = it
 	end
@@ -356,6 +399,7 @@ local function dropdown(parent, caption, onPick)
 			local e = list[i]
 			if e then
 				it.text:SetText(loc(e)); it.text:SetTextColor(rgb(e.key == current and C.gold or C.text)); it:Show()
+				it.tip = self.tips and self.tips[e.key] or nil
 			else it:Hide() end
 		end
 		self:SetHeight(#list * 24 + 8)
@@ -867,6 +911,7 @@ local function build()
 			end
 			refresh()
 		end)
+		frame.specTab[i].tip = T.tipSpec
 	end
 	frame.tabSettings = textTab(frame, function()
 		db.page = (db.page == "settings") and "gear" or "settings"; refresh()
@@ -885,12 +930,15 @@ local function build()
 	end)
 	frame.orientDrop:SetPoint("TOPLEFT", 0, 0)
 	frame.orientMenu.source = function() return currentSpec().orients, db.orient end
+	frame.orientDrop.tip = T.tipPriority
+	frame.orientMenu.tips = { SURV = T.tipSurv, HC = T.tipHC }
 	frame.styleDrop, frame.styleMenu = dropdown(gear, T.style, function(i)
 		local e = currentSpec().styles[i]
 		if e then db.style = e.key end
 		refresh()
 	end)
 	frame.styleMenu.source = function() return currentSpec().styles, db.style end
+	frame.styleDrop.tip = T.tipStyle
 	frame.styleDrop:HookScript("OnClick", function() frame.orientMenu:Hide() end)
 	frame.orientDrop:HookScript("OnClick", function() frame.styleMenu:Hide() end)
 	-- niveau : saisie ou molette
@@ -1009,6 +1057,7 @@ local function build()
 			end
 		end))
 		b:SetPoint("TOPLEFT", GUT + (i - 1) * 166, -136)
+		b.tip = T.tipSpec
 		frame.specBtn[i] = b
 	end
 
@@ -1045,6 +1094,7 @@ local function build()
 		end)
 		local r, c = math.floor((i - 1) / 4), (i - 1) % 4
 		b:SetPoint("TOPLEFT", GUT + c * 134, -224 - r * 32)
+		b.tip = T.tipStyle
 		frame.styleBtn[i] = b
 	end
 	frame.styleHint = label(st, FONT_TEXT, 13.5, C.meta)
@@ -1108,13 +1158,20 @@ local function build()
 	footLine:SetPoint("BOTTOMLEFT", M, FOOT_Y); footLine:SetPoint("BOTTOMRIGHT", -M, FOOT_Y)
 	local hint = label(frame, FONT_TEXT, 13, C.meta)
 	hint:SetPoint("BOTTOMLEFT", M, 24)
-	hint:SetText(T.hintLink .. "   ·   " .. T.hintHover)
+	hint:SetText(T.hintLink .. "  ·  " .. T.hintHover .. "  ·  " .. T.hintHelp)
 	local data = label(frame, FONT_TEXT, 12.5, C.meta)
 	data:SetPoint("LEFT", hint, "RIGHT", 22, 0)
 	data:SetText(T.forever .. " · " .. string.format(T.dataLine, ns.BUILD or ""))
 	local test = label(frame, FONT_TITLE, 11.5, C.test, "RIGHT")
 	test:SetPoint("BOTTOMRIGHT", -M, 26)
 	test:SetText(upper(T.test))
+	-- un texte ne se survole pas : un bouton posé sur « PHASE DE TEST » porte sa bulle
+	local testBtn = CreateFrame("Button", nil, frame)
+	testBtn:SetPoint("TOPLEFT", test, "TOPLEFT", -4, 4); testBtn:SetPoint("BOTTOMRIGHT", test, "BOTTOMRIGHT", 4, -4)
+	testBtn.tip = T.tipTest
+	testBtn:SetScript("OnEnter", showHint)
+	testBtn:SetScript("OnLeave", hideHint)
+	frame.testBtn = testBtn
 
 	frame:SetScript("OnShow", function()
 		if frame.model then pcall(function() frame.model:SetUnit("player") end) end
@@ -1181,8 +1238,18 @@ end)
 SLASH_CYCLOPBIS1 = "/bis"
 SLASH_CYCLOPBIS2 = "/5bis"
 SLASH_CYCLOPBIS3 = "/cyclopbis"
+local function say(text)
+	if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then DEFAULT_CHAT_FRAME:AddMessage(text) else print(text) end
+end
+
+-- une ligne par commande, dans la langue du client
+local function printHelp()
+	say("|cffc8b07a" .. T.helpTitle .. "|r")
+	for _, line in ipairs(T.help) do say(line) end
+end
+
 SlashCmdList["CYCLOPBIS"] = function(msg)
-	msg = (msg or ""):lower()
+	msg = ((msg or ""):lower()):match("^%s*(.-)%s*$")
 	local n = tonumber(msg:match("^(%d+)$"))
 	local sc = tonumber(msg:match("^scale%s+([%d.]+)$"))
 	if n then
@@ -1199,6 +1266,9 @@ SlashCmdList["CYCLOPBIS"] = function(msg)
 		db.auto = true
 		db.style, db.orient = nil, nil
 		open()
+	elseif msg ~= "" then
+		-- « aide », « help », « ? », ou un mot inconnu : la liste des commandes plutôt que rien
+		printHelp()
 	else
 		if not frame then build() end
 		if frame:IsShown() then frame:Hide() else open() end
