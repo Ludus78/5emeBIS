@@ -15,7 +15,8 @@ local Logic = ns.Logic
 ----------------------------------------------------------------------
 -- Langue : français si le client est en français, anglais sinon
 ----------------------------------------------------------------------
-local LANG = (GetLocale and GetLocale() == "frFR") and "fr" or "en"
+local LOCALE = GetLocale and GetLocale() or "enUS"
+local LANG = LOCALE == "frFR" and "fr" or "en"  -- langue des données (noms de donjons, sous-types) : français ou anglais
 local T = ({
 	fr = {
 		settings = "Paramètres", priority = "Priorité",
@@ -52,6 +53,7 @@ local T = ({
 		tipSurv = "Survie : garde un peu plus de la moitié de l'attaque et ajoute endurance, armure et esquive.",
 		tipHC = "HC, pour Hardcore (une seule vie) : survivre passe avant tout, l'attaque compte à peine.",
 		tipTest = "L'addon est encore en test : ses choix peuvent changer d'une version à l'autre.",
+		welcome = "5emeBIS : le meilleur équipement par niveau et par spé. Tape /bis ou clique sur son entrée du menu des addons de la minicarte.",
 		helpTitle = "5emeBIS, les commandes :",
 		help = {
 			"/bis : ouvre ou ferme la fenêtre",
@@ -97,10 +99,11 @@ local T = ({
 		tipSurv = "Survival: keeps a little over half the offense and adds stamina, armor and dodge.",
 		tipHC = "HC stands for Hardcore (one life): staying alive comes first, offense barely counts.",
 		tipTest = "The addon is still in testing: its picks may change from one version to the next.",
+		welcome = "5emeBIS: best gear by level and spec. Type /bis or click its entry in the minimap's addon menu.",
 		helpTitle = "5emeBIS commands:",
 		help = {
 			"/bis: opens or closes the window",
-			"/bis moi: back to your character (class, level, spec)",
+			"/bis me: back to your character (class, level, spec)",
 			"/bis auto: turns automatic detection back on and opens the window",
 			"/bis 40: opens the window at level 40 (1 to 60)",
 			"/bis scale 0.8: changes the window's size (0.5 to 1.5)",
@@ -109,8 +112,23 @@ local T = ({
 		},
 	},
 })[LANG]
+-- les 9 autres langues (Locales.lua) : l'anglais en dessous, la langue du client par-dessus, clé par clé
+if LOCALE ~= "frFR" and ns.LOCALES and ns.LOCALES[LOCALE] then
+	for k, v in pairs(ns.LOCALES[LOCALE]) do
+		if type(v) == "table" and type(T[k]) == "table" and not v[1] then
+			for k2, v2 in pairs(v) do T[k][k2] = v2 end
+		else
+			T[k] = v
+		end
+	end
+end
 ns.LANG, ns.T = LANG, T
 local function loc(t) return t and (t[LANG] or t.en or t.fr) or "" end
+-- nom de classe : celui du client quand il parle une langue que les données n'ont pas
+local function className(cls)
+	local n = LOCALE ~= "frFR" and LOCALE ~= "enUS" and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[cls]
+	return n or loc(ns.CLASS_INFO[cls])
+end
 
 local factionCode
 local function playerFaction()
@@ -177,6 +195,10 @@ local function detectSpecIndex()
 	return best
 end
 
+local function charKey()
+	return (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
+end
+
 local function applyAuto()
 	local _, cls = UnitClass("player")
 	if not (cls and ns.CLASS_INFO[cls]) then return end
@@ -186,10 +208,10 @@ local function applyAuto()
 	local specs = ns.CLASS_INFO[cls].specs
 	if idx and specs[idx] then
 		db.spec = specs[idx].key
-		db.lastSpec = db.spec
+		db.lastSpec, db.lastSpecChar = db.spec, charKey()
 	else
 		-- pas de talents (bas niveau) : on garde la dernière spé connue, sinon la première
-		local keep = db.lastSpec
+		local keep = db.lastSpecChar == charKey() and db.lastSpec or nil  -- celle d'un autre personnage ne compte pas
 		local found
 		for _, sp in ipairs(specs) do if sp.key == keep then found = true end end
 		db.spec = found and keep or specs[1].key
@@ -203,6 +225,11 @@ local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\media\\"
 local FONT_TITLE = MEDIA .. "Marcellus-Regular.ttf"
 local FONT_TEXT = MEDIA .. "CrimsonText-Regular.ttf"
 local FONT_BOLD = MEDIA .. "CrimsonText-Bold.ttf"
+-- Marcellus et Crimson Text n'ont que l'alphabet latin : en russe, coréen et chinois, la police du jeu
+-- (noms d'objets, textes, tout) pour ne pas afficher des cases vides.
+if LOCALE == "ruRU" or LOCALE == "koKR" or LOCALE == "zhCN" or LOCALE == "zhTW" then
+	FONT_TITLE, FONT_TEXT, FONT_BOLD = STANDARD_TEXT_FONT, STANDARD_TEXT_FONT, STANDARD_TEXT_FONT
+end
 
 local C = {
 	bg = { 0.071, 0.071, 0.063 }, cell = { 0.102, 0.098, 0.086 }, edge = { 0.235, 0.220, 0.184 },
@@ -720,7 +747,7 @@ local function refresh(fromData)
 	-- en-tête : classe · spé · niveau
 	local cc = CLASS_RGB[s.class]
 	local hex = string.format("%02x%02x%02x", cc[1] * 255, cc[2] * 255, cc[3] * 255)
-	frame.summary:SetText("|cff" .. hex .. loc(info) .. "|r · " .. loc(sp) .. " · " .. T.levelWord .. " " .. s.level)
+	frame.summary:SetText("|cff" .. hex .. className(s.class) .. "|r · " .. loc(sp) .. " · " .. T.levelWord .. " " .. s.level)
 
 	-- onglets : les spés de la classe, puis Paramètres
 	local x = 0
@@ -1032,7 +1059,7 @@ local function build()
 	rowLabel(T.class, -60)
 	frame.classBtn = {}
 	for i, cls in ipairs(CLASS_ORDER) do
-		local b = chip(st, loc(ns.CLASS_INFO[cls]), 100, manual(function()
+		local b = chip(st, className(cls), 100, manual(function()
 			db.class = cls
 			db.spec = ns.CLASS_INFO[cls].specs[1].key
 			db.style, db.orient = nil, nil
@@ -1192,6 +1219,9 @@ end
 ----------------------------------------------------------------------
 -- Initialisation
 ----------------------------------------------------------------------
+local function say(text)
+	if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then DEFAULT_CHAT_FRAME:AddMessage(text) else print(text) end
+end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
@@ -1212,6 +1242,16 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 		CyclopBiSDB = CyclopBiSDB or {}
 		db = CyclopBiSDB
 	elseif event == "PLAYER_LOGIN" then
+		-- une seule fois : le premier jour, on dit ce que c'est et comment l'ouvrir
+		if not db.welcomed then
+			db.welcomed = true
+			say("|cffc8b07a" .. T.welcome .. "|r")
+		end
+		ns.AddToCompartment({
+			text = "5emeBIS", icon = "Interface\Icons\INV_Misc_Book_09",
+			onClick = function() SlashCmdList.CYCLOPBIS("") end,
+			tooltip = function(tip) tip:AddLine(T.hintHelp, 1, 1, 1) end,
+		})
 		if db.auto == nil then db.auto = true end
 		local _, cls = UnitClass("player")
 		if db.class == nil or not ns.CLASS_INFO[db.class] then db.class = ns.CLASS_INFO[cls] and cls or "WARRIOR" end
@@ -1238,9 +1278,6 @@ end)
 SLASH_CYCLOPBIS1 = "/bis"
 SLASH_CYCLOPBIS2 = "/5bis"
 SLASH_CYCLOPBIS3 = "/cyclopbis"
-local function say(text)
-	if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then DEFAULT_CHAT_FRAME:AddMessage(text) else print(text) end
-end
 
 -- une ligne par commande, dans la langue du client
 local function printHelp()
@@ -1251,7 +1288,7 @@ end
 SlashCmdList["CYCLOPBIS"] = function(msg)
 	msg = ((msg or ""):lower()):match("^%s*(.-)%s*$")
 	local n = tonumber(msg:match("^(%d+)$"))
-	local sc = tonumber(msg:match("^scale%s+([%d.]+)$"))
+	local sc = tonumber(((msg:match("^scale%s+([%d.,]+)$") or ""):gsub(",", ".")))  -- « 0,8 » comme « 0.8 »
 	if n then
 		db.auto = false
 		db.level = math.min(60, math.max(1, n))
@@ -1262,7 +1299,7 @@ SlashCmdList["CYCLOPBIS"] = function(msg)
 	elseif msg == "reset" then
 		db.pos = nil
 		if frame then frame:ClearAllPoints(); frame:SetPoint("CENTER") end
-	elseif msg == "moi" or msg == "auto" then
+	elseif msg == "moi" or msg == "me" or msg == "auto" then
 		db.auto = true
 		db.style, db.orient = nil, nil
 		open()
