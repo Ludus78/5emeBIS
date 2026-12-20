@@ -2,9 +2,9 @@
 
     uv run --with pillow python tools/5emebis-art.py [path/to/wowaddons/assets]
 
-Writes 5emeBIS/media/ from scratch: each shape as a white 32-bit TGA padded to a power of two
+Writes media/ from scratch: each shape as a white 32-bit TGA padded to a power of two
 (what the game loads; the window tints it), the fonts copied with their licenses from the
-wowaddons assets, and 5emeBIS/Media.lua with each picture's size and the part of the canvas it fills.
+wowaddons assets, and Media.lua with each picture's size and the part of the canvas it fills.
 """
 import math
 import os
