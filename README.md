@@ -1,3 +1,5 @@
+[![Install on WowAddons.gg](https://wowaddons.gg/ludus/5emeBIS/badge.svg)](https://wowaddons.gg/ludus/5emeBIS)
+
 The best gear in WoW Forever for your **level** and the **spec** you want to play, for all 9 classes.
 Example: a level 15 Restoration shaman, then a level 40 Enhancement shaman. The window is in French on a French client and in English on every other client.
 
