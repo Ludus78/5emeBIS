@@ -101,3 +101,58 @@ function Logic.NextUpgrade(list, level, faction, source, current, exclude)
 end
 
 function Logic.VariantKey(style, orient) return style .. "_" .. orient end
+
+-- Score d'un itemID dans une liste donnée (pour comparer avec la pièce équipée), ou nil.
+function Logic.ItemScore(list, itemID)
+	if not (list and itemID) then return nil end
+	for _, e in ipairs(list) do
+		if e[3] == itemID then return e[2] end
+	end
+	return nil
+end
+
+-- Rang BiS d'un itemID pour (classe, spé, variante, niveau, faction) parmi tous les emplacements.
+-- Renvoie { rank = 1..3, group = grp, score = score, reqLevel = lvl, future = bool } ou nil.
+local TOOLTIP_GROUPS = {
+	"head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet",
+	"ring", "trinket", "mainhand", "offhand", "twohand", "ranged",
+}
+
+function Logic.ItemRank(class, spec, variant, level, faction, itemID)
+	if not (itemID and ns.ITEMS[itemID]) then return nil end
+	local c = ns.BIS[class]
+	local s = c and c[spec]
+	local v = s and s[variant]
+	if not v then return nil end
+	local side = Logic.FactionOf(itemID)
+	if faction and faction ~= "" and side and side ~= faction then return nil end
+	local bestNow, bestFuture
+	for _, grp in ipairs(TOOLTIP_GROUPS) do
+		local list = v[grp]
+		if list then
+			local ranked = Logic.Ranked(list, level, faction or "", "ALL")
+			for r = 1, math.min(3, #ranked) do
+				if ranked[r][3] == itemID then
+					if not bestNow or r < bestNow.rank or (r == bestNow.rank and ranked[r][2] > bestNow.score) then
+						bestNow = { rank = r, group = grp, score = ranked[r][2], reqLevel = ranked[r][1], future = false }
+					end
+					break
+				end
+			end
+			if not bestNow then
+				for _, e in ipairs(list) do
+					if e[3] == itemID and e[1] > level then
+						local atLvl = Logic.Ranked(list, e[1], faction or "", "ALL")
+						if atLvl[1] and atLvl[1][3] == itemID then
+							if not bestFuture or e[1] < bestFuture.reqLevel then
+								bestFuture = { rank = 1, group = grp, score = e[2], reqLevel = e[1], future = true }
+							end
+						end
+						break
+					end
+				end
+			end
+		end
+	end
+	return bestNow or bestFuture
+end

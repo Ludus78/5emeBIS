@@ -62,8 +62,14 @@ local T = ({
 			"/bis 40 : ouvre la fenêtre au niveau 40 (de 1 à 60)",
 			"/bis scale 0.8 : change la taille de la fenêtre (de 0.5 à 1.5)",
 			"/bis reset : remet la fenêtre au centre de l'écran",
+			"/bis tooltip : active ou coupe les repères BiS dans les infobulles",
 			"/bis aide : affiche cette liste",
 		},
+		runnerRow = "2e choix", tooltips = "Infobulles BiS", tooltipsOn = "Infobulles BiS : oui", tooltipsOff = "Infobulles BiS : non",
+		tipRankNow = "5emeBIS · #%d BiS (%s · niv. %d · Score %s)",
+		tipRankFuture = "5emeBIS · #1 BiS dès le niv. %d (%s · Score %s)",
+		deltaUp = " (+%d pts)",
+		compTip = "Clic gauche : ouvrir · Clic droit : infobulles BiS",
 	},
 	en = {
 		settings = "Settings", priority = "Priority",
@@ -108,8 +114,14 @@ local T = ({
 			"/bis 40: opens the window at level 40 (1 to 60)",
 			"/bis scale 0.8: changes the window's size (0.5 to 1.5)",
 			"/bis reset: puts the window back in the middle of the screen",
+			"/bis tooltip: toggles BiS tags on item tooltips",
 			"/bis help: shows this list",
 		},
+		runnerRow = "Runner-up", tooltips = "BiS tooltips", tooltipsOn = "BiS tooltips: on", tooltipsOff = "BiS tooltips: off",
+		tipRankNow = "5emeBIS · #%d BiS (%s · lvl %d · Score %s)",
+		tipRankFuture = "5emeBIS · #1 BiS at lvl %d (%s · Score %s)",
+		deltaUp = " (+%d pts)",
+		compTip = "Left-click: open · Right-click: BiS tooltips",
 	},
 })[LANG]
 -- les 9 autres langues (Locales.lua) : l'anglais en dessous, la langue du client par-dessus, clé par clé
@@ -199,11 +211,16 @@ local function charKey()
 	return (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
 end
 
-local function applyAuto()
+local knownLevel, knownLevelChar
+local function applyAuto(newLevel)
 	local _, cls = UnitClass("player")
 	if not (cls and ns.CLASS_INFO[cls]) then return end
 	db.class = cls
-	db.level = math.min(60, math.max(1, UnitLevel("player") or db.level or 1))
+	local ck = charKey()
+	if knownLevelChar ~= ck then knownLevel, knownLevelChar = nil, ck end
+	if type(newLevel) == "number" and newLevel > (knownLevel or 0) then knownLevel = newLevel end
+	local rawLvl = math.max(UnitLevel("player") or 0, knownLevel or 0)
+	db.level = math.min(60, math.max(1, rawLvl > 0 and rawLvl or db.level or 1))
 	local idx = detectSpecIndex()
 	local specs = ns.CLASS_INFO[cls].specs
 	if idx and specs[idx] then
@@ -564,7 +581,8 @@ local function bestFor(group, rank, exclude)
 		alt = other[rank]
 	end
 	local up = rank == 1 and Logic.NextUpgrade(currentList(group), db.level, playerFaction(), s, e, exclude) or nil
-	return e, alt, up
+	local runner = rank == 1 and list[2] or nil
+	return e, alt, up, runner
 end
 
 local paintDetail -- défini plus bas, utilisé par les cases
@@ -621,9 +639,9 @@ local function makeCell(parent, def)
 	return b
 end
 
-local function paintCell(cell, e, alt, up, owned)
+local function paintCell(cell, e, alt, up, owned, runner)
 	local def = cell.def
-	cell.entry, cell.alt, cell.upgrade, cell.owned = e, alt, up, e and owned[e[3]] or false
+	cell.entry, cell.alt, cell.upgrade, cell.runner, cell.owned = e, alt, up, runner, e and owned[e[3]] or false
 	if e then
 		local id = e[3]
 		local iname, quality = itemInfo(id)
@@ -698,7 +716,23 @@ function paintDetail()
 		if cell.alt then
 			row(T.altRow, (itemInfo(cell.alt[3])) .. " · " .. (Logic.IsQuest(cell.alt[3]) and T.questWord or T.notQuest))
 		end
-		row(T.equippedRow, cell.owned and T.yes or T.no, nil, cell.owned and C.green or C.text)
+		if cell.runner and (not cell.alt or cell.runner[3] ~= cell.alt[3]) then
+			row(T.runnerRow, (itemInfo(cell.runner[3])) .. " (" .. cell.runner[2] .. ")")
+		end
+		local eqText = cell.owned and T.yes or T.no
+		if not cell.owned and GetInventoryItemID then
+			local slotMap = {
+				head = 1, neck = 2, shoulder = 3, back = 15, chest = 5, wrist = 9, hands = 10,
+				waist = 6, legs = 7, feet = 8, ring1 = 11, ring2 = 12, trinket1 = 13, trinket2 = 14,
+				mainhand = 16, offhand = 17, twohand = 16, ranged = 18,
+			}
+			local eqId = slotMap[def[1]] and GetInventoryItemID("player", slotMap[def[1]])
+			local eqScore = eqId and Logic.ItemScore(currentList(def[2]), eqId)
+			if eqScore and e[2] > eqScore then
+				eqText = eqText .. string.format(T.deltaUp, math.floor(e[2] - eqScore + 0.5))
+			end
+		end
+		row(T.equippedRow, eqText, nil, cell.owned and C.green or C.text)
 	else
 		d.big.icon:SetTexture("Interface\\PaperDoll\\UI-PaperDoll-Slot-" .. def[5])
 		d.big.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); d.big.icon:SetVertexColor(0.5, 0.5, 0.5)
@@ -777,6 +811,11 @@ local function refresh(fromData)
 	end
 	frame.styleHint:SetShown(not multiStyle)
 	for key, btn in pairs(frame.srcBtn) do btn:SetActive(key == s.source) end
+	if frame.tipBtn then
+		local on = s.tooltips ~= false
+		frame.tipBtn:SetActive(on)
+		frame.tipBtn:SetLabel(on and T.tooltipsOn or T.tooltipsOff)
+	end
 	-- une saisie en cours n'est pas écrasée
 	for _, box in ipairs({ frame.levelBox, frame.barLevel }) do
 		if not (box.HasFocus and box:HasFocus()) then box:SetText(tostring(s.level)) end
@@ -799,13 +838,13 @@ local function refresh(fromData)
 	for _, def in ipairs(SLOTS) do
 		local cell = frame.slots[def[1]]
 		-- la main gauche ne reprend pas l'arme déjà proposée en main droite
-		local e, alt, up = bestFor(def[2], def[3], def[2] == "offhand" and chosen.mainhand or nil)
+		local e, alt, up, runner = bestFor(def[2], def[3], def[2] == "offhand" and chosen.mainhand or nil)
 		if e then
 			chosen[def[2]] = e[3]
 			shown = shown + 1
 			if owned[e[3]] then top = top + 1 end
 		end
-		paintCell(cell, e, alt, up, owned)
+		paintCell(cell, e, alt, up, owned, runner)
 	end
 	local y = -30
 	for _, g in ipairs(GROUPS) do
@@ -1027,7 +1066,7 @@ local function build()
 	d.sec1 = section(d, T.obtain)
 	d.sec2 = section(d, T.progress)
 	d.rows = {}
-	for i = 1, 10 do
+	for i = 1, 12 do
 		local r = {}
 		r.key = label(d, FONT_TEXT, 14.5, C.meta)
 		r.val = label(d, FONT_TEXT, 14.5, C.text, "RIGHT")
@@ -1137,6 +1176,13 @@ local function build()
 		frame.srcBtn[sdef[1]] = b
 	end
 
+	rowLabel(T.tooltips, -344)
+	frame.tipBtn = chip(st, "", 200, function()
+		db.tooltips = (db.tooltips == false)
+		refresh()
+	end)
+	frame.tipBtn:SetPoint("TOPLEFT", GUT, -344)
+
 	-- à droite : le personnage, puis le bilan
 	local side = CreateFrame("Frame", nil, frame)
 	side:SetPoint("TOPLEFT", SIDE_X, -TOP)
@@ -1217,6 +1263,79 @@ local function open(keepManual)
 end
 
 ----------------------------------------------------------------------
+-- Infobulles BiS en jeu + menu des addons sans taint (TOC)
+----------------------------------------------------------------------
+local function openVal(v)
+	if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
+	return v
+end
+
+function ns.DecorateTooltip(tooltip, itemID)
+	if not (db and db.tooltips ~= false and tooltip and tooltip.AddLine) then return false end
+	itemID = openVal(itemID)
+	if type(itemID) ~= "number" or not ns.ITEMS[itemID] then return false end
+	if db.auto then applyAuto() end
+	local info = ns.CLASS_INFO[db.class]
+	if not info then return false end
+	local sp = currentSpec()
+	local style = has(sp.styles, db.style) and db.style or sp.styles[1].key
+	local orient = has(sp.orients, db.orient) and db.orient or sp.orients[1].key
+	local hit = Logic.ItemRank(db.class, sp.key, Logic.VariantKey(style, orient), db.level, playerFaction(), itemID)
+	if not hit then return false end
+	if hit.future then
+		tooltip:AddLine(string.format(T.tipRankFuture, hit.reqLevel, loc(sp), tostring(hit.score)), 0.55, 0.82, 1)
+	elseif hit.rank == 1 then
+		tooltip:AddLine(string.format(T.tipRankNow, 1, loc(sp), db.level, tostring(hit.score)), 0.35, 0.95, 0.45)
+	else
+		tooltip:AddLine(string.format(T.tipRankNow, hit.rank, loc(sp), db.level, tostring(hit.score)), 1, 0.82, 0.25)
+	end
+	return true
+end
+
+local tooltipHooked = false
+local function hookItemTooltips()
+	if tooltipHooked then return end
+	tooltipHooked = true
+	if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+		pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item, function(tooltip, data)
+			local id = data and openVal(data.id)
+			if type(id) == "number" then pcall(ns.DecorateTooltip, tooltip, id) end
+		end)
+	elseif GameTooltip and GameTooltip.HookScript then
+		pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem", function(tip)
+			if not tip.GetItem then return end
+			local _, link = tip:GetItem()
+			link = openVal(link)
+			local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+			if id then pcall(ns.DecorateTooltip, tip, id) end
+		end)
+	end
+end
+
+-- Menu des addons de la minicarte déclaré dans 5emeBIS.toc (sans toucher AddonCompartmentFrame -> zéro taint).
+function CyclopBiS_OnAddonCompartmentClick(_, inputData)
+	if not db then return end
+	local btn = type(inputData) == "table" and inputData.buttonName or inputData
+	if btn == "RightButton" then
+		SlashCmdList["CYCLOPBIS"]("tooltip")
+	else
+		SlashCmdList["CYCLOPBIS"]("")
+	end
+end
+
+function CyclopBiS_OnAddonCompartmentEnter(_, line)
+	if not GameTooltip then return end
+	GameTooltip:SetOwner(line, "ANCHOR_LEFT")
+	if GameTooltip_SetTitle then GameTooltip_SetTitle(GameTooltip, "5emeBIS") else GameTooltip:AddLine("5emeBIS", 1, 0.82, 0) end
+	GameTooltip:AddLine(T.compTip, 1, 1, 1)
+	GameTooltip:Show()
+end
+
+function CyclopBiS_OnAddonCompartmentLeave()
+	if GameTooltip then GameTooltip:Hide() end
+end
+
+----------------------------------------------------------------------
 -- Initialisation
 ----------------------------------------------------------------------
 local function say(text)
@@ -1247,11 +1366,8 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 			db.welcomed = true
 			say("|cffc8b07a" .. T.welcome .. "|r")
 		end
-		ns.AddToCompartment({
-			text = "5emeBIS", icon = "Interface\Icons\INV_Misc_Book_09",
-			onClick = function() SlashCmdList.CYCLOPBIS("") end,
-			tooltip = function(tip) tip:AddLine(T.hintHelp, 1, 1, 1) end,
-		})
+		if db.tooltips == nil then db.tooltips = true end
+		hookItemTooltips()
 		if db.auto == nil then db.auto = true end
 		local _, cls = UnitClass("player")
 		if db.class == nil or not ns.CLASS_INFO[db.class] then db.class = ns.CLASS_INFO[cls] and cls or "WARRIOR" end
@@ -1270,7 +1386,7 @@ ev:SetScript("OnEvent", function(self, event, arg1)
 	elseif event == "PLAYER_LEVEL_UP" or event == "CHARACTER_POINTS_CHANGED"
 		or event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_PLAYER_SPECIALIZATION_CHANGED"
 		or event == "TRAIT_CONFIG_UPDATED" then
-		if db and db.auto then applyAuto() end
+		if db and db.auto then applyAuto(event == "PLAYER_LEVEL_UP" and arg1 or nil) end
 		if frame and frame:IsShown() then later(refresh) end
 	end
 end)
@@ -1299,6 +1415,10 @@ SlashCmdList["CYCLOPBIS"] = function(msg)
 	elseif msg == "reset" then
 		db.pos = nil
 		if frame then frame:ClearAllPoints(); frame:SetPoint("CENTER") end
+	elseif msg == "tooltip" or msg == "tooltips" or msg == "infobulle" then
+		db.tooltips = (db.tooltips == false)
+		say("|cffc8b07a" .. (db.tooltips and T.tooltipsOn or T.tooltipsOff) .. "|r")
+		refresh()
 	elseif msg == "moi" or msg == "me" or msg == "auto" then
 		db.auto = true
 		db.style, db.orient = nil, nil

@@ -1,10 +1,10 @@
 Les meilleurs équipements de WoW Forever selon ton **niveau** et la **spé** que tu veux jouer, pour les 9 classes.
-Exemple : chaman niveau 15 en Restauration, puis niveau 40 en Amélioration. La fenêtre est en français sur un client français, en anglais sur tous les autres.
+Exemple : chaman niveau 15 en Restauration, puis niveau 40 en Amélioration. La fenêtre parle les 11 langues du jeu (avec police adaptée en russe, coréen et chinois).
 
 ## Utilisation
 
 - `/bis` (ou `/5bis`, `/cyclopbis`) ouvre ou ferme la fenêtre. À chaque ouverture, elle se cale sur ton personnage : classe, niveau et spé (d'après tes talents).
-- `/bis 40` l'ouvre directement au niveau 40. `/bis moi` ou `/bis auto` revient sur ton personnage. `/bis scale 0.8` change la taille de la fenêtre (de 0.5 à 1.5), `/bis reset` la remet au centre de l'écran. `/bis aide` (ou `/bis help`) affiche ces commandes dans le chat.
+- `/bis 40` l'ouvre directement au niveau 40. `/bis moi` ou `/bis auto` revient sur ton personnage. `/bis scale 0.8` change la taille de la fenêtre (de 0.5 à 1.5), `/bis reset` la remet au centre de l'écran, `/bis tooltip` active ou coupe les repères BiS dans les infobulles d'objets en jeu. `/bis aide` (ou `/bis help`) affiche ces commandes dans le chat.
 - En haut : un onglet par spé de la classe, puis `Paramètres`. Choisir à la main une autre spé, classe ou niveau passe en mode manuel ; un clic sur `Mode`, en bas à droite, revient en automatique.
 - Au-dessus de la grille : la **priorité** (`DPS`, `Soins` ou `Tank`, puis `Survie` et `HC`), le **style** quand la spé en a plusieurs, et le niveau (à taper ou à la molette). Survole la priorité, le style, une spé ou `PHASE DE TEST` pour une explication en une ligne.
 - La grille : armure (10 cases), bijoux (2 anneaux, 2 bijoux) et armes (seulement les cases qui ont un objet pour ce style). Une coche verte marque un objet que tu portes ; une flèche marque une case où mieux arrive plus tard. La main gauche ne reprend jamais l'arme de la main droite.

@@ -73,12 +73,13 @@ def load(locale="frFR", cls="WARRIOR", level=60):
     """)
     ns = lua.table()
     compile_ = lua.eval("function(src, name) return assert(loadstring(src, name)) end")
-    for f in ("Data.lua", "Logic.lua", "Media.lua", "Locales.lua", "Compartment.lua", "Core.lua"):
+    for f in ("Data.lua", "Logic.lua", "Media.lua", "Locales.lua", "Core.lua"):
         with open(os.path.join(ADDON, f), encoding="utf-8") as fh:
             compile_(fh.read(), f)("5emeBIS", ns)
     return lua, ns
 
 
+@unittest.skipUnless(os.path.exists(GEAR_JSON), "standalone repo: wowaddons leveling-gear.json not present")
 class Parity(unittest.TestCase):
     """The default style and priority give /gear's #1, or an older item /gear itself scores higher."""
 
@@ -364,23 +365,34 @@ class Window(unittest.TestCase):
         g = lua.globals()
         lines = self.chat(g, lua)
         g.CyclopBiSDB = None
-        calls = lua.table()
-        g.AddonCompartmentFrame = lua.eval("function(t) return { RegisterAddon = function(_, e) t[#t + 1] = e end } end")(calls)
+        # AddonCompartmentFrame must never be touched (taint-free TOC compartment).
+        g.AddonCompartmentFrame = lua.eval('setmetatable({}, { __index = function(_, k) error("taint:" .. k) end })')
         g.LOCALIZED_CLASS_NAMES_MALE = lua.table(MAGE="Маг")
         ev = next(f for f in g.FRAMES.values() if f.onOnEvent)
         ev.onOnEvent(ev, "ADDON_LOADED", "5emeBIS")
-        return lua, ns, g, ev, lines, calls
+        return lua, ns, g, ev, lines
 
-    def test_first_login_says_how_to_open_once_and_registers_the_compartment(self):
-        lua, ns, g, ev, lines, calls = self.login("enUS")
+    def test_first_login_says_how_to_open_once_and_uses_toc_compartment(self):
+        lua, ns, g, ev, lines = self.login("enUS")
         ev.onOnEvent(ev, "PLAYER_LOGIN")
         self.assertEqual(len(lines), 1)
         self.assertIn("/bis", lines[1])
-        self.assertEqual(len(calls), 1)
-        calls[1].func(None, None)  # clicking the compartment line opens the window
+        with open(os.path.join(ADDON, "5emeBIS.toc"), encoding="utf-8") as f:
+            toc = dict(l[3:].strip().split(": ", 1) for l in f if l.startswith("## ") and ": " in l)
+        self.assertEqual(toc["Author"], "Ludus")
+        click = g[toc["AddonCompartmentFunc"]]
+        enter = g[toc["AddonCompartmentFuncOnEnter"]]
+        leave = g[toc["AddonCompartmentFuncOnLeave"]]
+        self.assertTrue(click and enter and leave)
+        click("5emeBIS", "LeftButton")  # clicking the compartment line opens the window
         self.assertTrue(next(f for f in g.FRAMES.values() if f.slots)._shown)
+        click("5emeBIS", "RightButton")  # right-click toggles BiS tooltips
+        self.assertFalse(g.CyclopBiSDB.tooltips)
+        enter("5emeBIS", g.UIParent)
+        leave("5emeBIS", g.UIParent)
+        before = len(lines)
         ev.onOnEvent(ev, "PLAYER_LOGIN")  # second login of the same account: silent
-        self.assertEqual(len(lines), 1)
+        self.assertEqual(len(lines), before)
 
     def test_every_client_language_is_translated(self):
         en = self.boot(locale="enUS")[1].T
@@ -400,7 +412,7 @@ class Window(unittest.TestCase):
 
     def test_cyrillic_cjk_clients_use_the_game_font(self):
         for locale, game in (("ruRU", True), ("koKR", True), ("zhCN", True), ("zhTW", True), ("deDE", False)):
-            lua, ns, g, ev, lines, calls = self.login(locale)
+            lua, ns, g, ev, lines = self.login(locale)
             g.FONTS = lua.table()
             ev.onOnEvent(ev, "PLAYER_LOGIN")
             g.SlashCmdList.CYCLOPBIS("")
@@ -428,6 +440,26 @@ class Window(unittest.TestCase):
         g.SlashCmdList.CYCLOPBIS("")
         g.SlashCmdList.CYCLOPBIS("me")
         self.assertNotEqual(db.spec, "FROST")
+
+    def test_item_tooltip_bis_tags_and_level_up_refresh(self):
+        lua, ns, g, frame = self.boot(locale="frFR", cls="WARRIOR", level=40)
+        head_id = frame.slots.head.entry[3]
+        tip_lines = lua.table()
+        tip = lua.eval("function(t) return { AddLine = function(_, m) t[#t + 1] = m end } end")(tip_lines)
+        self.assertTrue(ns.DecorateTooltip(tip, head_id))
+        self.assertEqual(len(tip_lines), 1)
+        self.assertIn("#1 BiS", tip_lines[1])
+        # Toggling tooltips off silences decoration.
+        g.SlashCmdList.CYCLOPBIS("tooltip")
+        self.assertFalse(g.CyclopBiSDB.tooltips)
+        self.assertFalse(ns.DecorateTooltip(tip, head_id))
+        # PLAYER_LEVEL_UP updates level immediately from its argument.
+        ev = next(f for f in g.FRAMES.values() if f.onOnEvent)
+        ev.onOnEvent(ev, "PLAYER_LEVEL_UP", 41)
+        self.assertEqual(g.CyclopBiSDB.level, 41)
+        # Runner-up (#2) is displayed in the detail sheet.
+        rows = [r.key._text for r in frame.detail.rows.values() if r.key._shown]
+        self.assertIn("2e choix", rows)
 
 
 if __name__ == "__main__":
